@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word-Style Formatter</title>
+
+<style>
+body{
+  margin:0;
+  font:14px/1.6 system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;
+  background:#0f172a;
+  color:#e5e7eb;
+  display:grid;
+  grid-template-rows:auto auto auto 1fr;
+}
+header{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:10px 12px;
+  border-bottom:1px solid #374151;
+  background:#111827;
+}
+.toolbar{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  padding:8px 12px;
+  border-bottom:1px solid #374151;
+  background:#0f152c;
+}
+.btn{
+  border:1px solid #374151;
+  background:#1f2937;
+  color:#e5e7eb;
+  padding:6px 10px;
+  border-radius:8px;
+  cursor:pointer;
+}
+.btn:disabled{opacity:.5}
+.group{display:flex;gap:6px}
+.sep{width:1px;height:28px;background:#374151;margin:0 6px}
+
+.layout{
+  display:grid;
+  grid-template-columns:260px 1fr;
+  gap:10px;
+  padding:10px;
+}
+aside{
+  background:#111827;
+  border:1px solid #374151;
+  border-radius:12px;
+  overflow:hidden;
+  display:grid;
+  grid-template-rows:auto auto 1fr;
+}
+.aside-head{padding:10px;border-bottom:1px solid #374151}
+.search{padding:10px;border-bottom:1px solid #374151}
+.search input{
+  width:100%;
+  padding:8px;
+  border-radius:6px;
+  border:1px solid #374151;
+  background:#0b1022;
+  color:#e5e7eb;
+}
+.style-list{overflow:auto}
+.style-item{
+  padding:10px 12px;
+  border-bottom:1px dashed #374151;
+  cursor:pointer;
+  display:flex;
+  justify-content:space-between;
+}
+.style-item:hover{background:rgba(255,255,255,.05)}
+
+.doc{
+  background:#fff;
+  color:#111;
+  border-radius:12px;
+  border:1px solid #374151;
+  padding:24px;
+  min-height:60vh;
+}
+.doc:focus{outline:2px solid #0ea5e9}
+
+/* Word styles */
+.w-normal{font-size:16px;margin:0 0 12px}
+.w-heading-1{font-size:32px;font-weight:800;margin:22px 0 8px}
+.w-heading-2{font-size:24px;font-weight:700;margin:18px 0 8px}
+.w-heading-3{font-size:19px;font-weight:700;margin:16px 0 6px}
+.w-heading-4{font-size:17px;font-weight:700;margin:14px 0 6px}
+.w-quote{
+  margin:10px 0;
+  padding:8px 12px;
+  border-left:4px solid #9ca3af;
+  background:#f3f4f6;
+  color:#374151;
+}
+.w-bullet{margin-left:22px}
+.w-number{margin-left:22px}
+
+/* Tables */
+table.w-table{
+  border-collapse:collapse;
+  width:100%;
+  margin:12px 0;
+}
+table.w-table td, table.w-table th{
+  border:1px solid #9ca3af;
+  padding:8px;
+}
+</style>
+
+<script>
+window.__DOCX_READY__ = new Promise((resolve,reject)=>{
+  const s=document.createElement('script');
+  s.src="https://cdnjs.cloudflare.com/ajax/libs/docx/8.5.0/docx.umd.js";
+  s.onload=()=>window.docx?resolve():reject();
+  s.onerror=reject;
+  document.head.appendChild(s);
+});
+</script>
+</head>
+
+<body>
+
+<header>
+  <strong>Word-Style Formatter</strong>
+  <label>
+    <input type="checkbox" id="preserveFormatting"> Preserve paste formatting
+  </label>
+  <div style="margin-left:auto;color:#9ca3af">
+    Current style: <strong id="currentStyle">(none)</strong>
+  </div>
+</header>
+
+<div class="toolbar">
+  <div class="group">
+    <button class="btn" id="btnBold"><b>B</b></button>
+    <button class="btn" id="btnItalic"><i>I</i></button>
+    <button class="btn" id="btnUnderline"><u>U</u></button>
+  </div>
+  <div class="group">
+    <button class="btn" id="btnAlignLeft">Left</button>
+    <button class="btn" id="btnAlignCenter">Center</button>
+    <button class="btn" id="btnAlignRight">Right</button>
+    <button class="btn" id="btnAlignJustify">Justify</button>
+  </div>
+  <div class="group">
+    <button class="btn" id="btnBullet">• Bullets</button>
+    <button class="btn" id="btnNumber">1. Number</button>
+  </div>
+  <div class="group">
+    <button class="btn" id="btnTable">Table</button>
+    <button class="btn" id="btnImage">Image</button>
+    <input type="file" id="imgInput" accept="image/*" hidden>
+  </div>
+  <div class="sep"></div>
+  <div class="group">
+    <button class="btn" id="btnExportHtml">Export HTML</button>
+    <button class="btn" id="btnExportDocx" disabled>Export DOCX</button>
+    <button class="btn" id="btnClearFmt">Clear Formatting</button>
+  </div>
+</div>
+
+<!-- TABLE TOOLBAR -->
+<div class="toolbar" id="tableToolbar" style="display:none">
+  <div class="group">
+    <button class="btn" id="rowAbove">+ Row ↑</button>
+    <button class="btn" id="rowBelow">+ Row ↓</button>
+    <button class="btn" id="colLeft">+ Col ←</button>
+    <button class="btn" id="colRight">+ Col →</button>
+    <button class="btn" id="delRow">− Row</button>
+    <button class="btn" id="delCol">− Col</button>
+  </div>
+</div>
+
+<div class="layout">
+  <aside>
+    <div class="aside-head">
+      <div style="font-size:12px;color:#9ca3af">Current selection style</div>
+      <strong id="currentStyleAside">(none)</strong>
+    </div>
+    <div class="search">
+      <input id="styleSearch" placeholder="Search styles">
+    </div>
+    <div class="style-list" id="styleList"></div>
+  </aside>
+
+  <main class="doc" id="doc" contenteditable="true">
+    <p class="w-normal">Type here. Insert tables and manage rows/columns like Word.</p>
+  </main>
+</div>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const docEl=$('doc');
+const tableToolbar=$('tableToolbar');
+const styleList=$('styleList');
+const styleSearch=$('styleSearch');
+const preserve=$('preserveFormatting');
+const currentStyleTop=$('currentStyle');
+const currentStyleAside=$('currentStyleAside');
+const btnDocx=$('btnExportDocx');
+
+window.__DOCX_READY__.then(()=>btnDocx.disabled=false);
+
+/* Selection */
+let savedRange=null;
+function saveSelection(){
+  const sel=window.getSelection();
+  if(sel.rangeCount) savedRange=sel.getRangeAt(0).cloneRange();
+}
+function restoreSelection(){
+  if(!savedRange) return;
+  const sel=window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(savedRange);
+}
+docEl.addEventListener('mouseup',saveSelection);
+docEl.addEventListener('keyup',saveSelection);
+
+/* Helpers */
+function getCurrentBlock(){
+  let n=window.getSelection().anchorNode;
+  if(!n) return null;
+  if(n.nodeType===3) n=n.parentElement;
+  while(n && n!==docEl){
+    if(getComputedStyle(n).display==='block') return n;
+    n=n.parentElement;
+  }
+  return null;
+}
+
+/* Styles */
+const STYLES={
+  "Heading 1":"w-heading-1",
+  "Heading 2":"w-heading-2",
+  "Heading 3":"w-heading-3",
+  "Heading 4":"w-heading-4",
+  "Paragraph (Normal)":"w-normal",
+  "Quote":"w-quote"
+};
+
+function renderStyles(filter=""){
+  styleList.innerHTML="";
+  Object.entries(STYLES)
+    .filter(([n])=>n.toLowerCase().includes(filter.toLowerCase()))
+    .forEach(([name,cls])=>{
+      const d=document.createElement('div');
+      d.className='style-item';
+      d.innerHTML=`<span>${name}</span><small>${cls}</small>`;
+      d.onmousedown=e=>e.preventDefault();
+      d.onclick=()=>{
+        restoreSelection();
+        applyBlockStyle(cls,name);
+      };
+      styleList.appendChild(d);
+    });
+}
+renderStyles();
+styleSearch.oninput=e=>renderStyles(e.target.value);
+
+function applyBlockStyle(cls,name){
+  let block=getCurrentBlock();
+  if(!block) return;
+  const tag=
+    cls==='w-heading-1'?'h1':
+    cls==='w-heading-2'?'h2':
+    cls==='w-heading-3'?'h3':
+    cls==='w-heading-4'?'h4':
+    cls==='w-quote'?'blockquote':'p';
+
+  if(block.tagName.toLowerCase()!==tag){
+    const n=document.createElement(tag);
+    n.innerHTML=block.innerHTML;
+    block.replaceWith(n);
+    block=n;
+  }
+  block.className=cls;
+  currentStyleTop.textContent=name;
+  currentStyleAside.textContent=name;
+}
+
+/* Toolbar commands */
+const cmd=c=>document.execCommand(c,false,null);
+$('btnBold').onclick=()=>cmd('bold');
+$('btnItalic').onclick=()=>cmd('italic');
+$('btnUnderline').onclick=()=>cmd('underline');
+$('btnAlignLeft').onclick=()=>cmd('justifyLeft');
+$('btnAlignCenter').onclick=()=>cmd('justifyCenter');
+$('btnAlignRight').onclick=()=>cmd('justifyRight');
+$('btnAlignJustify').onclick=()=>cmd('justifyFull');
+$('btnBullet').onclick=()=>cmd('insertUnorderedList');
+$('btnNumber').onclick=()=>cmd('insertOrderedList');
+
+/* Insert table */
+$('btnTable').onclick=()=>{
+  restoreSelection();
+  const t=document.createElement('table');
+  t.className='w-table';
+  for(let r=0;r<2;r++){
+    const tr=document.createElement('tr');
+    for(let c=0;c<2;c++){
+      const td=document.createElement('td');
+      td.innerHTML='&nbsp;';
+      tr.appendChild(td);
+    }
+    t.appendChild(tr);
+  }
+  window.getSelection().getRangeAt(0).insertNode(t);
+};
+
+/* Table helpers */
+function getCurrentCell(){
+  let n=window.getSelection().anchorNode;
+  if(!n) return null;
+  if(n.nodeType===3) n=n.parentElement;
+  return n.closest('td,th');
+}
+document.addEventListener('selectionchange',()=>{
+  tableToolbar.style.display=getCurrentCell()?'flex':'none';
+});
+function addRow(dir){
+  const cell=getCurrentCell(); if(!cell) return;
+  const row=cell.parentElement;
+  const table=row.parentElement;
+  const newRow=row.cloneNode(true);
+  newRow.querySelectorAll('td').forEach(td=>td.innerHTML='&nbsp;');
+  dir==='above'
+    ? table.insertBefore(newRow,row)
+    : table.insertBefore(newRow,row.nextSibling);
+}
+function addColumn(dir){
+  const cell=getCurrentCell(); if(!cell) return;
+  const idx=[...cell.parentElement.children].indexOf(cell);
+  const table=cell.closest('table');
+  [...table.rows].forEach(r=>{
+    const td=r.insertCell(dir==='left'?idx:idx+1);
+    td.innerHTML='&nbsp;';
+  });
+}
+function deleteRow(){
+  const cell=getCurrentCell(); if(cell) cell.parentElement.remove();
+}
+function deleteColumn(){
+  const cell=getCurrentCell(); if(!cell) return;
+  const idx=[...cell.parentElement.children].indexOf(cell);
+  const table=cell.closest('table');
+  [...table.rows].forEach(r=>{
+    if(r.children[idx]) r.children[idx].remove();
+  });
+}
+$('rowAbove').onclick=()=>addRow('above');
+$('rowBelow').onclick=()=>addRow('below');
+$('colLeft').onclick=()=>addColumn('left');
+$('colRight').onclick=()=>addColumn('right');
+$('delRow').onclick=deleteRow;
+$('delCol').onclick=deleteColumn;
+
+/* Image */
+const imgInput=$('imgInput');
+$('btnImage').onclick=()=>imgInput.click();
+imgInput.onchange=()=>{
+  const f=imgInput.files[0];
+  if(!f) return;
+  const r=new FileReader();
+  r.onload=e=>{
+    restoreSelection();
+    const img=document.createElement('img');
+    img.src=e.target.result;
+    img.style.maxWidth='100%';
+    img.style.display='block';
+    img.style.margin='12px 0';
+    window.getSelection().getRangeAt(0).insertNode(img);
+  };
+  r.readAsDataURL(f);
+};
+
+/* Clear formatting */
+$('btnClearFmt').onclick=()=>{
+  restoreSelection();
+  let b=getCurrentBlock();
+  if(!b) return;
+  const p=document.createElement('p');
+  p.className='w-normal';
+  p.innerHTML=b.innerHTML;
+  b.replaceWith(p);
+  p.querySelectorAll('*').forEach(n=>{
+    n.removeAttribute('style');
+    if(['B','I','U','STRONG','EM'].includes(n.tagName)){
+      n.replaceWith(...n.childNodes);
+    }
+  });
+  currentStyleTop.textContent='Paragraph (Normal)';
+  currentStyleAside.textContent='Paragraph (Normal)';
+};
+
+/* Export HTML */
+$('btnExportHtml').onclick=()=>{
+  const html=`<!DOCTYPE html><html><body>${docEl.innerHTML}</body></html>`;
+  const blob=new Blob([html],{type:'text/html'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='document.html';
+  a.click();
+};
+
+/* Paste */
+docEl.addEventListener('paste',e=>{
+  if(preserve.checked) return;
+  e.preventDefault();
+  const t=(e.clipboardData||window.clipboardData).getData('text/plain');
+  document.execCommand('insertText',false,t);
+});
+})();
+</script>
+
+</body>
+</html>
